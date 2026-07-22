@@ -1,0 +1,18 @@
+# секреты — НИКОГДА не коммитить
+deploy/.env
+.env
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# данные/локальное
+qdrant_storage/
+pgdata/
