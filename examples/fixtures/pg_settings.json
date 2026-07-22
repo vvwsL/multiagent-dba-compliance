@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "ssl": "off",
+    "password_encryption": "md5",
+    "log_connections": "off",
+    "log_disconnections": "off",
+    "row_security": "on",
+    "scram_iterations": "4096"
+  },
+  "roles": [
+    {"name": "postgres", "superuser": true, "can_login": true},
+    {"name": "app_admin", "superuser": true, "can_login": true},
+    {"name": "app_ro", "superuser": false, "can_login": true},
+    {"name": "reporting", "superuser": false, "can_login": true}
+  ]
+}

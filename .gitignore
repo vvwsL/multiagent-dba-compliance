@@ -16,3 +16,9 @@ dist/
 # данные/локальное
 qdrant_storage/
 pgdata/
+artifacts/
+
+# локальные конфиги инструментов
+.claude/settings.local.json
+.idea/
+.vscode/

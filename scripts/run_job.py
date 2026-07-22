@@ -1,0 +1,75 @@
+"""Клиент демо: отправляет job координатору и печатает итоговый отчёт.
+
+Использует только стандартную библиотеку (urllib), чтобы работать где угодно
+без установки зависимостей. Адрес координатора берётся из ARTEL_URL.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.request
+
+# на Windows консоль по умолчанию cp1251 — переключаем на utf-8, иначе печать
+# кириллического отчёта и стрелок падает с UnicodeEncodeError
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+BASE = os.environ.get("ARTEL_URL", "http://localhost:8080")
+
+# игнорируем системный HTTP_PROXY: координатор локальный, ходить к нему через
+# прокси (частый случай с VPN на 127.0.0.1) не нужно и приводит к отказу
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _post(path: str, body: dict) -> dict:
+    req = urllib.request.Request(
+        BASE + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+    )
+    with _opener.open(req, timeout=30) as r:
+        return json.load(r)
+
+
+def _get(path: str) -> dict:
+    with _opener.open(BASE + path, timeout=30) as r:
+        return json.load(r)
+
+
+def main() -> int:
+    print(f"→ Отправляю job аудита флота на {BASE}")
+    job = _post("/jobs", {"input": {}})
+    job_id = job["job_id"]
+    print(f"  job_id = {job_id}")
+
+    for _ in range(90):
+        time.sleep(1)
+        state = _get(f"/jobs/{job_id}")
+        if state["status"] != "running":
+            break
+        print(f"  … шаг {state['step']}")
+    else:
+        print("Таймаут ожидания результата")
+        return 1
+
+    print(f"\nСтатус: {state['status']}")
+    if state["status"] == "failed":
+        print("Ошибка:", state.get("error"))
+        return 1
+
+    result = state["result"] or {}
+    summary = result.get("summary", {})
+    if summary:
+        sev = summary.get("by_severity", {})
+        print(f"Серверов проверено: {summary.get('servers_checked')}, "
+              f"недоступно: {summary.get('servers_unreachable')}, "
+              f"несоответствий: {summary.get('total_findings')} "
+              f"(high {sev.get('high',0)} / med {sev.get('medium',0)} / low {sev.get('low',0)})")
+    print("\n" + "=" * 70)
+    print(result.get("report_md", "(нет отчёта)"))
+    print("=" * 70)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
