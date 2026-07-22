@@ -1,0 +1,165 @@
+name: artel
+
+x-agent-base: &agent-base
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: artel:latest
+  restart: unless-stopped
+  environment: &agent-env
+    REDIS_URL: redis://redis:6379/0
+    QDRANT_URL: http://qdrant:6333
+    POSTGRES_DSN: postgresql://artel:artel@postgres:5432/artel
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4317
+    ARTEL_TOPOLOGY: /config/topology.yaml
+    CONSOLE_PATH: /app/web/console.html
+    ARTIFACT_DIR: /app/artifacts
+    # LLM через LiteLLM: mock (оффлайн) или litellm с моделью и failover-цепочкой
+    LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+    LLM_MODEL: ${LLM_MODEL:-openrouter/meta-llama/llama-3.3-70b-instruct}
+    LLM_FALLBACKS: ${LLM_FALLBACKS:-}
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+    COHERE_API_KEY: ${COHERE_API_KEY:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    EMBEDDER: ${EMBEDDER:-hashing}
+    HTTP_PORT: "8000"
+    # инъекция сбоев для демо отказоустойчивости (по умолчанию выключена)
+    FAIL_RATE: ${FAIL_RATE:-0}
+    FAIL_MODE: ${FAIL_MODE:-transient}
+  volumes:
+    - ./topology.yaml:/config/topology.yaml:ro
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+    interval: 10s
+    timeout: 3s
+    retries: 5
+    start_period: 15s
+  depends_on:
+    redis: {condition: service_healthy}
+    qdrant: {condition: service_started}
+
+services:
+  # ── инфраструктура / общие хранилища ──────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: unless-stopped
+    ports: ["6333:6333"]
+
+  # управляемый сервер флота #1 (он же реляционное хранилище платформы)
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: artel
+      POSTGRES_PASSWORD: artel
+      POSTGRES_DB: artel
+    volumes:
+      - ../db/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artel"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # управляемый сервер флота #2 (более грубые нарушения)
+  pg-legacy:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: artel
+      POSTGRES_PASSWORD: artel
+      POSTGRES_DB: artel
+    volumes:
+      - ../db/seed_legacy.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artel"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  # сервер `ghost` из topology намеренно не поднимается — демонстрирует
+  # graceful обработку недоступной зависимости.
+
+  # ── наблюдаемость: traces + logs + metrics + Grafana в одном контейнере ───
+  # Крупный образ (~1ГБ) вынесен в профиль, чтобы не блокировать обычный `up`.
+  # Включить: docker compose --profile observability up -d
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    restart: unless-stopped
+    profiles: ["observability"]
+    ports:
+      - "3000:3000"   # Grafana UI
+      - "4317:4317"   # OTLP gRPC
+
+  # ── ядро: координатор + веб-консоль ───────────────────────────────────────
+  coordinator:
+    <<: *agent-base
+    command: ["python", "-m", "artel.coordinator"]
+    environment:
+      <<: *agent-env
+      AGENT_NAME: coordinator
+    volumes:
+      - ./topology.yaml:/config/topology.yaml:ro
+      - ../web:/app/web:ro
+    ports: ["8080:8000"]   # HTTP API + веб-консоль
+
+  # ── агенты (каждый — отдельный контейнер) ─────────────────────────────────
+  inventory:
+    <<: *agent-base
+    command: ["python", "-m", "agents.inventory.main"]
+    environment:
+      <<: *agent-env
+      AGENT_NAME: inventory
+
+  parser:
+    <<: *agent-base
+    command: ["python", "-m", "agents.parser.main"]
+    environment:
+      <<: *agent-env
+      AGENT_NAME: parser
+    depends_on:
+      redis: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      pg-legacy: {condition: service_healthy}
+
+  rag:
+    <<: *agent-base
+    command: ["python", "-m", "agents.rag.main"]
+    environment:
+      <<: *agent-env
+      AGENT_NAME: rag
+
+  executor:
+    <<: *agent-base
+    command: ["python", "-m", "agents.executor.main"]
+    environment:
+      <<: *agent-env
+      AGENT_NAME: executor
+
+  notifier:
+    <<: *agent-base
+    command: ["python", "-m", "agents.notifier.main"]
+    environment:
+      <<: *agent-env
+      AGENT_NAME: notifier
+    volumes:
+      - ./topology.yaml:/config/topology.yaml:ro
+      - artifacts:/app/artifacts
+    depends_on:
+      redis: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+
+volumes:
+  artifacts:

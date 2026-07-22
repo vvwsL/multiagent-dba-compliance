@@ -1,0 +1,41 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Топология мультиагентной системы. Ядро читает этот файл и НЕ содержит знаний
+# о конкретных агентах. Чтобы изменить сценарий — правьте здесь, а не код:
+#   • добавить агента          → новый блок в agents + шаг в flow
+#   • переставить/убрать шаги   → изменить список flow
+#   • подключить хранилище      → добавить имя в agents.<name>.uses
+#   • добавить сервер во флот    → строка в servers
+# ─────────────────────────────────────────────────────────────────────────────
+name: artel-compliance-poc
+
+# Управляемый флот СУБД. inventory перечисляет его, parser аудирует каждый.
+# `ghost` намеренно недоступен — демонстрирует graceful обработку dependency-down.
+servers:
+  - { name: main,   dsn: "postgresql://artel:artel@postgres:5432/artel" }
+  - { name: legacy, dsn: "postgresql://artel:artel@pg-legacy:5432/artel" }
+  - { name: ghost,  dsn: "postgresql://artel:artel@pg-ghost:5432/artel" }
+
+# Агенты. `handles` — какие шаги обрабатывает; `uses` — какие хранилища нужны.
+agents:
+  inventory:
+    handles: [inventory]
+  parser:
+    handles: [parse]
+  rag:
+    handles: [retrieve]
+    uses: [qdrant]
+  executor:
+    handles: [execute]
+  notifier:
+    handles: [notify]
+    uses: [postgres]
+
+# Сценарий: декларативный конвейер. Coordinator выполняет шаги по порядку,
+# передавая накопленный контекст. Шаг notify — optional: сбой нотификации не
+# валит весь job (graceful-деградация).
+flow:
+  - { task: inventory, agent: inventory }
+  - { task: parse,     agent: parser }
+  - { task: retrieve,  agent: rag }
+  - { task: execute,   agent: executor }
+  - { task: notify,    agent: notifier, optional: true }

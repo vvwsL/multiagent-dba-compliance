@@ -1,0 +1,37 @@
+[project]
+name = "artel"
+version = "0.1.0"
+description = "Artel — инфраструктурная платформа для мультиагентных систем"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.6",
+    "redis>=5.0",
+    "pyyaml>=6.0",
+    "structlog>=24.1",
+    "prometheus-client>=0.20",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "faststream[redis]>=0.5,<0.6",
+    "litellm>=1.40",
+    "asyncpg>=0.29",
+    "qdrant-client>=1.9",
+    "opentelemetry-sdk>=1.25",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.25",
+]
+
+[project.optional-dependencies]
+fastembed = ["fastembed>=0.3"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+artel-coordinator = "artel.coordinator:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["artel", "artel.llm", "artel.storage", "agents", "agents.parser", "agents.rag", "agents.executor"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
