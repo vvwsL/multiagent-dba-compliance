@@ -42,6 +42,7 @@ chaos-reset:     ## Вернуть агентов в норму после chaos
 
 grafana:         ## Поднять Grafana+Tempo (otel-lgtm) для трейсов (крупный образ ~1ГБ)
 	$(COMPOSE) --profile observability up -d lgtm
+	@echo "Для трейсов задайте OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317 в deploy/.env и 'make up'."
 	@echo "Grafana: http://localhost:3000  → Explore → Tempo (service.name=coordinator/parser/rag/...)"
 
 test:            ## Юнит-тесты ядра (без внешних сервисов)

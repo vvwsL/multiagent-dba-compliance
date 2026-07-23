@@ -10,7 +10,9 @@ x-agent-base: &agent-base
     REDIS_URL: redis://redis:6379/0
     QDRANT_URL: http://qdrant:6333
     POSTGRES_DSN: postgresql://artel:artel@postgres:5432/artel
-    OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4317
+    # Пусто по умолчанию → трейсинг no-op, логи чистые. Для Grafana задайте
+    # OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317 в deploy/.env и пересоздайте (make up).
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ARTEL_TOPOLOGY: /config/topology.yaml
     CONSOLE_PATH: /app/web/console.html
     ARTIFACT_DIR: /app/artifacts

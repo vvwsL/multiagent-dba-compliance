@@ -55,7 +55,8 @@ def _run_job() -> dict:
 def scenario(kind: str) -> int:
     if kind == "reset":
         print("Возвращаю агентов в норму…")
-        _recreate("rag", "0"); _recreate("executor", "0")
+        _recreate("rag", "0")
+        _recreate("executor", "0")
         print("Готово.")
         return 0
 

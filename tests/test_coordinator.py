@@ -8,7 +8,7 @@ optional / fail), отбраковка устаревших и дублирую�
 import asyncio
 
 from artel.config import Topology, get_settings
-from artel.coordinator import Coordinator, _RUNNING
+from artel.coordinator import _RUNNING, Coordinator
 from artel.envelope import Envelope, MessageType
 from artel.observability import get_logger
 

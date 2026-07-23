@@ -21,6 +21,13 @@ cp deploy/.env.example deploy/.env      # ключи не обязательны
 make up                                 # собрать и поднять всю платформу
 ```
 
+Без `make` (например, на Windows) — эквивалент одной командой:
+
+```bash
+cp deploy/.env.example deploy/.env
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
+
 Затем открой **веб-консоль http://localhost:8080/** и нажми «Запустить аудит» —
 увидишь прогресс по шагам и отчёт по флоту со статусами соответствия. Либо из терминала:
 
@@ -63,18 +70,24 @@ Grafana с живым трейсом job'а через всех агентов �
 ## Архитектура
 
 ```
-                ┌──────────── grafana/otel-lgtm (Tempo+Loki+Prometheus+Grafana) ───────────┐
-                │                        traces · logs · metrics                            │
-                └──────▲───────────────────▲──────────────────▲───────────────────▲─────────┘
-                       │ OTLP              │                  │                    │
-  topology.yaml   ┌────┴─────┐        ┌────┴───┐         ┌────┴────┐         ┌─────┴────┐
-       │          │Coordinator│◄─────►│ Parser │         │   RAG   │         │ Executor │
-   (flow, agents) │(flow YAML)│       │ agent  │         │  agent  │         │  agent   │
-       └─────────►└────┬──────┘       └───┬────┘         └────┬────┘         └────┬─────┘
-                       │      ┌───────────┴──────────────────┴───────────────────┴───────┐
-                       └─────►│                    Redis Streams (шина + DLQ)              │
-                              └───────────┬───────────────────┬──────────────────────────┘
-                            общие хранилища:  Redis(kv)   Qdrant(вектор)   Postgres(реляц.)
+   topology.yaml ──▶ ┌────────────────┐
+   (flow, agents)    │   Coordinator  │  ведёт job по шагам flow, копит контекст
+                     │  + веб-консоль │
+                     └───────┬────────┘
+                             │  Envelope  (task → reply_to = coordinator)
+   ┌─────────────────────────┴──── Redis Streams (шина + DLQ) ────────────────────────────┐
+   │        │            │            │             │                                      │
+   ▼        ▼            ▼            ▼             ▼                                      
+┌─────────┐┌────────┐┌───────────┐┌──────────┐┌──────────┐
+│inventory││ parser ││    rag    ││ executor ││ notifier │   каждый агент — свой контейнер
+└─────────┘└────────┘└───────────┘└──────────┘└──────────┘
+ перечисл.  снять      сверить со    сводка +    сохранить
+ флот       настройки  стандартами  ремедиация  отчёт
+            и роли     (Qdrant)
+
+   flow:  inventory → parse → retrieve → execute → notify (optional)
+   хранилища по потребности:  Redis (kv/шина) · Qdrant (вектор) · Postgres (реляц.)
+   наблюдаемость (опц.):  OTLP → grafana/otel-lgtm (Tempo + Loki + Prometheus + Grafana)
 ```
 
 Поток одного job: Coordinator берёт `flow` из YAML и ведёт задачу по шагам,
