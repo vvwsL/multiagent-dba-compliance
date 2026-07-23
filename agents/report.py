@@ -27,24 +27,25 @@ def render_markdown(summary: dict, analysis: dict, remediation: dict | None = No
             L.append(f"> {data.get('error', 'нет соединения')}\n")
             continue
         checks = data.get("checks", [])
-        bad = sum(1 for c in checks if not c["compliant"])
+        bad = sum(1 for c in checks if not c.get("compliant"))
         head = "соответствует" if bad == 0 else f"несоответствий: {bad}"
         L.append(f"## Сервер `{name}` — {head}\n")
         L.append("| Проверка | Текущее | Ожидается | Итог | Severity | Комментарий |")
         L.append("|---|---|---|:---:|---|---|")
         for c in checks:
+            sev = c.get("severity", "")
             L.append(
-                f"| `{c['check']}` | `{c['current']}` | `{c['expected']}` | "
-                f"{_BADGE[c['compliant']]} | {_SEV.get(c['severity'], c['severity'])} | "
+                f"| `{c.get('check', '?')}` | `{c.get('current', '')}` | `{c.get('expected', '')}` | "
+                f"{_BADGE.get(bool(c.get('compliant')), 'FAIL')} | {_SEV.get(sev, sev)} | "
                 f"{c.get('reason', '')} |"
             )
         L.append("")
         if remediation.get(name):
             L.append("**План ремедиации:**\n")
             for r in remediation[name]:
-                L.append(f"- {_SEV.get(r['severity'], '')} `{r['check']}`: "
-                         f"`{r['current']}` -> `{r['expected']}`")
-                L.append(f"  ```sql\n  {r['action']}\n  ```")
+                L.append(f"- {_SEV.get(r.get('severity', ''), '')} `{r.get('check', '?')}`: "
+                         f"`{r.get('current', '')}` -> `{r.get('expected', '')}`")
+                L.append(f"  ```sql\n  {r.get('action', '-- см. стандарт')}\n  ```")
             L.append("")
     if s.get("total_findings", 0) == 0 and s.get("servers_checked"):
         L.append("Несоответствий не выявлено.")

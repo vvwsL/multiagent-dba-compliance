@@ -21,19 +21,22 @@ ARTIFACT_DIR = os.environ.get("ARTIFACT_DIR", "/app/artifacts")
 
 class NotifierAgent(BaseAgent):
     handles = ["notify"]
+    _schema_ready = False
 
-    async def on_start(self) -> None:
-        # идемпотентно доводим схему до нужной (работает и на существующем volume)
-        if self.postgres is None:
+    async def _ensure_schema(self) -> None:
+        # Доводим схему лениво при первой записи (идемпотентно, работает и на старом
+        # volume). Именно в handle БД гарантированно поднята — в отличие от старта
+        # агента, — поэтому DDL не гонится с готовностью Postgres. Если запрос всё же
+        # упадёт, ошибка поднимется наверх (ретрай → DLQ, notify optional), а флаг
+        # останется сброшенным, и следующая попытка повторит DDL (самовосстановление).
+        if self._schema_ready or self.postgres is None:
             return
-        try:
-            await self.postgres.execute(
-                "ALTER TABLE audit_reports ADD COLUMN IF NOT EXISTS job_id text")
-            await self.postgres.execute(
-                "CREATE UNIQUE INDEX IF NOT EXISTS audit_reports_job_id_key "
-                "ON audit_reports(job_id)")
-        except Exception as exc:  # noqa: BLE001 — не блокируем старт из-за схемы
-            self.log.warning("schema_ensure_failed", error=str(exc))
+        await self.postgres.execute(
+            "ALTER TABLE audit_reports ADD COLUMN IF NOT EXISTS job_id text")
+        await self.postgres.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS audit_reports_job_id_key "
+            "ON audit_reports(job_id)")
+        self._schema_ready = True
 
     async def handle(self, env: Envelope) -> dict:
         summary = env.payload.get("summary", {})
@@ -47,6 +50,7 @@ class NotifierAgent(BaseAgent):
             f.write(report)
 
         if self.postgres is not None:
+            await self._ensure_schema()
             payload = json.dumps({
                 "summary": summary,
                 "compliant": env.payload.get("compliant"),

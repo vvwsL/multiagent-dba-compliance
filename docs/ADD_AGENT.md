@@ -19,10 +19,10 @@ class NotifierAgent(BaseAgent):
     handles = ["notify"]
 
     async def handle(self, env: Envelope) -> dict:
-        report = env.payload.get("report_md", "")
+        summary = env.payload.get("summary", {})
         # self.llm, self.qdrant, self.postgres доступны, если объявлены в uses
-        # ... отправить отчёт куда нужно ...
-        return {"notified": True, "chars": len(report)}
+        # ... отправить сводку куда нужно ...
+        return {"notified": True, "findings": summary.get("total_findings", 0)}
 
 if __name__ == "__main__":
     asyncio.run(NotifierAgent("notifier").run())

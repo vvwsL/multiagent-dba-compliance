@@ -1,7 +1,8 @@
 """Клиент демо: отправляет job координатору и печатает итоговый отчёт.
 
-Использует только стандартную библиотеку (urllib), чтобы работать где угодно
-без установки зависимостей. Адрес координатора берётся из ARTEL_URL.
+Из внешних зависимостей — только стандартная библиотека (urllib) плюс общий
+рендерер отчёта из этого же репозитория (`agents/report.py`, тоже без сторонних
+пакетов). Запускать из корня репозитория. Адрес координатора берётся из ARTEL_URL.
 """
 from __future__ import annotations
 
@@ -11,8 +12,9 @@ import sys
 import time
 import urllib.request
 
-# корень репозитория в path, чтобы импортировать единый рендерер отчёта
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# корень репозитория в конец path (append, не insert(0) — не затеняем stdlib),
+# чтобы импортировать общий рендерер отчёта
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from agents.report import render_markdown  # noqa: E402
 
 # на Windows консоль по умолчанию cp1251 — переключаем на utf-8, иначе печать
