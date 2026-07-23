@@ -64,7 +64,7 @@ def scenario(kind: str) -> int:
         _recreate("rag", "0.6", "transient")
         st = _run_job()
         ok = st.get("status") == "done"
-        print(f"\nИтог: {st.get('status')} — {'✅ пережили сбои (ретраи)' if ok else '❌ неожиданно'}")
+        print(f"\nИтог: {st.get('status')} — {'OK, пережили сбои (ретраи)' if ok else 'неожиданно'}")
         _recreate("rag", "0")
         return 0 if ok else 1
 
@@ -74,7 +74,7 @@ def scenario(kind: str) -> int:
         st = _run_job()
         failed = st.get("status") == "failed"
         print(f"\nИтог: {st.get('status')} — "
-              f"{'✅ система не зависла, job помечен failed' if failed else '❌ неожиданно'}")
+              f"{'OK, система не зависла, job помечен failed' if failed else 'неожиданно'}")
         print(f"  причина: {st.get('error')}")
         _recreate("executor", "0")
         return 0 if failed else 1

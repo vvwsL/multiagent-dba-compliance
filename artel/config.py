@@ -1,7 +1,7 @@
 """Загрузка конфигурации платформы: topology.yaml + переменные окружения.
 
 Состав агентов, их зависимости от хранилищ и порядок шагов (flow) описаны
-декларативно (требование к acceptance: конфиг через YAML/env, не хардкод).
+декларативно: конфигурация через YAML/env, без хардкода.
 Значения вида ``${VAR}`` подставляются из окружения на этапе загрузки.
 """
 from __future__ import annotations
@@ -98,7 +98,7 @@ class Settings(BaseModel):
     log_level: str = Field(default_factory=lambda: os.environ.get("LOG_LEVEL", "INFO"))
     http_port: int = Field(default_factory=lambda: int(os.environ.get("HTTP_PORT", "8000")))
 
-    # Отказоустойчивость (требование 6)
+    # Отказоустойчивость
     max_attempts: int = Field(default_factory=lambda: int(os.environ.get("MAX_ATTEMPTS", "3")))
     retry_backoff: float = Field(default_factory=lambda: float(os.environ.get("RETRY_BACKOFF", "0.5")))
     # Координатор переотправляет шаг, если агент не ответил за step_timeout —

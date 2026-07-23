@@ -4,7 +4,7 @@
 метод :meth:`handle`. Транспорт (подписка на Redis Stream, consumer-group, ack,
 трейсинг, метрики) обеспечивает FastStream; ретраи, DLQ, идемпотентность и
 инъекцию хранилищ/LLM — этот runtime. Ядро `artel` не меняется при добавлении
-агента любого типа (требование 3).
+агента любого типа.
 """
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ class BaseAgent:
                     await asyncio.sleep(self.settings.retry_backoff * attempt)
         return None
 
-    # ── хранилища по потребности (требование 5) ──────────────────────────────
+    # ── хранилища по потребности ─────────────────────────────────────────────
     async def _init_stores(self) -> None:
         uses = set(self.spec.uses)
         if "qdrant" in uses:

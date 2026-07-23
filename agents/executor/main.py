@@ -1,7 +1,7 @@
 """Executor-агент: сводный отчёт аудита по флоту + план ремедиации.
 
 Принимает структурный анализ по каждому серверу, считает сводку (несоответствия,
-severity, недоступные серверы) и рендерит чистый markdown-отчёт с бейджами ✅/❌.
+severity, недоступные серверы) и рендерит markdown-отчёт со статусами OK/FAIL.
 Remediation-SQL берётся из единой таблицы compliance_rules. По умолчанию dry-run.
 """
 from __future__ import annotations
@@ -12,8 +12,8 @@ from agents.compliance_rules import CHECKS, SEVERITY_ORDER
 from artel.agent import BaseAgent
 from artel.envelope import Envelope
 
-_BADGE = {True: "✅", False: "❌"}
-_SEV = {"high": "🔴 HIGH", "medium": "🟠 MED", "low": "🟡 LOW"}
+_BADGE = {True: "OK", False: "FAIL"}
+_SEV = {"high": "HIGH", "medium": "MED", "low": "LOW"}
 
 
 class ExecutorAgent(BaseAgent):
@@ -77,16 +77,16 @@ class ExecutorAgent(BaseAgent):
             f"Серверов проверено: **{s['servers_checked']}**, "
             f"недоступно: **{s['servers_unreachable']}**, "
             f"несоответствий: **{s['total_findings']}** "
-            f"(🔴 {s['by_severity']['high']} / 🟠 {s['by_severity']['medium']} / 🟡 {s['by_severity']['low']}).\n"
+            f"(HIGH {s['by_severity']['high']} / MED {s['by_severity']['medium']} / LOW {s['by_severity']['low']}).\n"
         )
         for name, data in analysis.items():
             if data.get("unreachable"):
-                L.append(f"## Сервер `{name}` — ⚠️ недоступен")
+                L.append(f"## Сервер `{name}` — недоступен")
                 L.append(f"> {data.get('error', 'нет соединения')}\n")
                 continue
             checks = data.get("checks", [])
             bad = sum(1 for c in checks if not c["compliant"])
-            head = "✅ соответствует" if bad == 0 else f"❌ несоответствий: {bad}"
+            head = "соответствует" if bad == 0 else f"несоответствий: {bad}"
             L.append(f"## Сервер `{name}` — {head}\n")
             L.append("| Проверка | Текущее | Ожидается | Итог | Severity | Комментарий |")
             L.append("|---|---|---|:---:|---|---|")
@@ -105,7 +105,7 @@ class ExecutorAgent(BaseAgent):
                     L.append(f"  ```sql\n  {r['action']}\n  ```")
                 L.append("")
         if s["total_findings"] == 0 and s["servers_checked"]:
-            L.append("Несоответствий не выявлено ✅")
+            L.append("Несоответствий не выявлено.")
         return "\n".join(L)
 
 

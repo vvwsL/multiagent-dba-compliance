@@ -22,7 +22,7 @@ make up                                 # собрать и поднять вс�
 ```
 
 Затем открой **веб-консоль http://localhost:8080/** и нажми «Запустить аудит» —
-увидишь прогресс по шагам и отчёт по флоту с бейджами ✅/❌. Либо из терминала:
+увидишь прогресс по шагам и отчёт по флоту со статусами соответствия. Либо из терминала:
 
 ```bash
 make demo             # аудит флота, печатает сводку и отчёт
@@ -45,22 +45,18 @@ Grafana с живым трейсом job'а через всех агентов �
 
 ---
 
-## Как выполнены требования
+## Ключевые свойства
 
-| Требование ТЗ | Реализация |
+| Свойство | Реализация |
 |---|---|
-| 1. Единый протокол взаимодействия | `Envelope` (pydantic) поверх Redis Streams через **FastStream** — [`artel/envelope.py`](artel/envelope.py), [`artel/agent.py`](artel/agent.py) |
-| 2. Агенты — независимые сервисы | Каждый агент — отдельный контейнер со своим процессом и конфигом ([`deploy/docker-compose.yml`](deploy/docker-compose.yml)) |
-| 3. Новый агент не требует правок ядра | Агент = подкласс `BaseAgent` + строка в YAML; пакет `artel` не меняется — [`artel/agent.py`](artel/agent.py) |
-| 4. Сквозная наблюдаемость | OpenTelemetry + Prometheus через middleware FastStream + structlog, единый контейнер `grafana/otel-lgtm`; `trace_id` из конверта связывает путь запроса |
-| 5. Общие хранилища по потребности | Redis / Qdrant / Postgres; агент декларирует `uses:` в YAML, ядро инициализирует нужное — [`artel/storage/`](artel/storage/) |
-| 6. Встроенная отказоустойчивость | At-least-once (consumer-groups FastStream) + ретраи с бэкоффом + DLQ + идемпотентность; **timeout-переотправка шага координатором** переживает падение агента; healthcheck + restart; LLM-failover (LiteLLM) |
-| 7. Контейнеризация, запуск одной командой | `make up` → `docker compose up` |
-
-**Acceptance criteria:**
-- ✅ Агенты конфигурируются через `YAML`/`env` — [`deploy/topology.yaml`](deploy/topology.yaml), [`deploy/.env.example`](deploy/.env.example), не хардкод.
-- ✅ Падение агента не блокирует систему — healthcheck + `restart: unless-stopped`, а незавершённое сообщение переотдаётся reaper-ом (см. `make kill-parser`).
-- ✅ Рабочий сценарий 2+ агентов (parser + RAG + executor).
+| Единый протокол взаимодействия | `Envelope` (pydantic) поверх Redis Streams через **FastStream** — [`artel/envelope.py`](artel/envelope.py), [`artel/agent.py`](artel/agent.py) |
+| Агенты — независимые сервисы | Каждый агент — отдельный контейнер со своим процессом и конфигом ([`deploy/docker-compose.yml`](deploy/docker-compose.yml)) |
+| Новый агент не требует правок ядра | Агент = подкласс `BaseAgent` + строка в `topology.yaml`; пакет `artel` не меняется — [`artel/agent.py`](artel/agent.py) |
+| Сквозная наблюдаемость | OpenTelemetry + Prometheus через middleware FastStream + structlog; `trace_id` из конверта связывает путь запроса; опциональный контейнер `grafana/otel-lgtm` |
+| Общие хранилища по потребности | Redis / Qdrant / Postgres; агент декларирует `uses:` в YAML, ядро инициализирует нужное — [`artel/storage/`](artel/storage/) |
+| Встроенная отказоустойчивость | At-least-once (consumer-groups FastStream) + ретраи с бэкоффом + DLQ + идемпотентность; **timeout-переотправка шага координатором** переживает падение агента; healthcheck + restart; LLM-failover (LiteLLM) |
+| Конфигурация через YAML/env | Состав агентов, зависимости и сценарий — в [`deploy/topology.yaml`](deploy/topology.yaml), секреты и режимы — в env; без хардкода |
+| Контейнеризация, запуск одной командой | `make up` → `docker compose up` |
 
 ---
 
@@ -72,7 +68,7 @@ Grafana с живым трейсом job'а через всех агентов �
                 └──────▲───────────────────▲──────────────────▲───────────────────▲─────────┘
                        │ OTLP              │                  │                    │
   topology.yaml   ┌────┴─────┐        ┌────┴───┐         ┌────┴────┐         ┌─────┴────┐
-       │          │Coordinator│◄─────►│ Parser │         │   RAG   │  x2     │ Executor │
+       │          │Coordinator│◄─────►│ Parser │         │   RAG   │         │ Executor │
    (flow, agents) │(flow YAML)│       │ agent  │         │  agent  │         │  agent   │
        └─────────►└────┬──────┘       └───┬────┘         └────┬────┘         └────┬─────┘
                        │      ┌───────────┴──────────────────┴───────────────────┴───────┐
@@ -94,14 +90,18 @@ Grafana с живым трейсом job'а через всех агентов �
 
 ```yaml
 agents:
-  parser:   { handles: [parse],    uses: [postgres] }
-  rag:      { handles: [retrieve], uses: [qdrant], replicas: 2 }
-  executor: { handles: [execute],  uses: [postgres] }
+  inventory: { handles: [inventory] }
+  parser:    { handles: [parse] }
+  rag:       { handles: [retrieve], uses: [qdrant] }
+  executor:  { handles: [execute] }
+  notifier:  { handles: [notify],   uses: [postgres] }
 
 flow:
-  - { task: parse,    agent: parser }
-  - { task: retrieve, agent: rag }
-  - { task: execute,  agent: executor }
+  - { task: inventory, agent: inventory }
+  - { task: parse,     agent: parser }
+  - { task: retrieve,  agent: rag }
+  - { task: execute,   agent: executor }
+  - { task: notify,    agent: notifier, optional: true }
 ```
 
 Хотите другой сценарий — переставьте/добавьте шаги, добавьте агента, `make up`.

@@ -40,9 +40,9 @@
 ```bash
 # в deploy/.env
 LLM_PROVIDER=litellm
-LLM_MODEL=openrouter/meta-llama/llama-3.3-70b-instruct
-LLM_FALLBACKS=gemini/gemini-1.5-flash,mistral/mistral-small-latest
-OPENROUTER_API_KEY=sk-or-...
+LLM_MODEL=mistral/mistral-small-latest
+LLM_FALLBACKS=openrouter/meta-llama/llama-3.3-70b-instruct,gemini/gemini-2.0-flash
+MISTRAL_API_KEY=...
 ```
 `make up` — агенты подхватят модель. При сбое основной LiteLLM переключается на
 `LLM_FALLBACKS` по порядку; если всё недоступно — деградация в оффлайн-`mock`.
