@@ -23,6 +23,7 @@ END $$;
 
 CREATE TABLE IF NOT EXISTS audit_reports (
     id       serial PRIMARY KEY,
+    job_id   text UNIQUE,            -- один отчёт на job; notifier делает upsert
     created  timestamptz DEFAULT now(),
     payload  jsonb
 );

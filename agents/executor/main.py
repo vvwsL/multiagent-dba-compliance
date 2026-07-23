@@ -1,8 +1,10 @@
-"""Executor-агент: сводный отчёт аудита по флоту + план ремедиации.
+"""Executor-агент: сводка аудита по флоту + план ремедиации (структурные данные).
 
-Принимает структурный анализ по каждому серверу, считает сводку (несоответствия,
-severity, недоступные серверы) и рендерит markdown-отчёт со статусами OK/FAIL.
-Remediation-SQL берётся из единой таблицы compliance_rules. По умолчанию dry-run.
+Принимает структурный анализ по каждому серверу и считает сводку (несоответствия,
+severity, недоступные серверы), детерминированный вердикт `compliant` и план
+ремедиации (SQL из compliance_rules). Презентацию не делает — текстовый отчёт
+рендерит `agents/report.py` у стоков (terminal/notifier), веб-консоль — из тех же
+данных. По умолчанию dry-run.
 """
 from __future__ import annotations
 
@@ -11,9 +13,6 @@ import asyncio
 from agents.compliance_rules import CHECKS, SEVERITY_ORDER
 from artel.agent import BaseAgent
 from artel.envelope import Envelope
-
-_BADGE = {True: "OK", False: "FAIL"}
-_SEV = {"high": "HIGH", "medium": "MED", "low": "LOW"}
 
 
 class ExecutorAgent(BaseAgent):
@@ -53,7 +52,6 @@ class ExecutorAgent(BaseAgent):
             steps.sort(key=lambda s: SEVERITY_ORDER.get(s["severity"], 9))
             remediation[name] = steps
 
-        report = self._render(analysis, remediation, summary)
         self.log.info("audit_done", **summary)
         # «Соответствует» только если реально что-то проверили, без несоответствий
         # и без недоступных серверов (иначе зелёный вердикт вводил бы в заблуждение).
@@ -63,50 +61,10 @@ class ExecutorAgent(BaseAgent):
             and summary["servers_unreachable"] == 0
         )
         return {
-            "report_md": report,
             "summary": summary,
             "remediation": remediation,
             "compliant": compliant,
         }
-
-    @staticmethod
-    def _render(analysis: dict, remediation: dict, summary: dict) -> str:
-        s = summary
-        L = ["# Отчёт аудита соответствия PostgreSQL по флоту", ""]
-        L.append(
-            f"Серверов проверено: **{s['servers_checked']}**, "
-            f"недоступно: **{s['servers_unreachable']}**, "
-            f"несоответствий: **{s['total_findings']}** "
-            f"(HIGH {s['by_severity']['high']} / MED {s['by_severity']['medium']} / LOW {s['by_severity']['low']}).\n"
-        )
-        for name, data in analysis.items():
-            if data.get("unreachable"):
-                L.append(f"## Сервер `{name}` — недоступен")
-                L.append(f"> {data.get('error', 'нет соединения')}\n")
-                continue
-            checks = data.get("checks", [])
-            bad = sum(1 for c in checks if not c["compliant"])
-            head = "соответствует" if bad == 0 else f"несоответствий: {bad}"
-            L.append(f"## Сервер `{name}` — {head}\n")
-            L.append("| Проверка | Текущее | Ожидается | Итог | Severity | Комментарий |")
-            L.append("|---|---|---|:---:|---|---|")
-            for c in checks:
-                L.append(
-                    f"| `{c['check']}` | `{c['current']}` | `{c['expected']}` | "
-                    f"{_BADGE[c['compliant']]} | {_SEV.get(c['severity'], c['severity'])} | "
-                    f"{c.get('reason', '')} |"
-                )
-            L.append("")
-            if remediation.get(name):
-                L.append("**План ремедиации:**\n")
-                for r in remediation[name]:
-                    L.append(f"- {_SEV.get(r['severity'], '')} `{r['check']}`: "
-                             f"`{r['current']}` → `{r['expected']}`")
-                    L.append(f"  ```sql\n  {r['action']}\n  ```")
-                L.append("")
-        if s["total_findings"] == 0 and s["servers_checked"]:
-            L.append("Несоответствий не выявлено.")
-        return "\n".join(L)
 
 
 if __name__ == "__main__":

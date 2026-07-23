@@ -11,6 +11,10 @@ import sys
 import time
 import urllib.request
 
+# корень репозитория в path, чтобы импортировать единый рендерер отчёта
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from agents.report import render_markdown  # noqa: E402
+
 # на Windows консоль по умолчанию cp1251 — переключаем на utf-8, иначе печать
 # кириллического отчёта и стрелок падает с UnicodeEncodeError
 if hasattr(sys.stdout, "reconfigure"):
@@ -66,7 +70,7 @@ def main() -> int:
               f"несоответствий: {summary.get('total_findings')} "
               f"(high {sev.get('high',0)} / med {sev.get('medium',0)} / low {sev.get('low',0)})")
     print("\n" + "=" * 70)
-    print(result.get("report_md", "(нет отчёта)"))
+    print(render_markdown(summary, result.get("analysis", {}), result.get("remediation", {})))
     print("=" * 70)
     return 0
 
